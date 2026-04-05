@@ -6,10 +6,12 @@ from pathlib import Path
 
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk, Gdk, GLib, Pango
+from gi.repository import Gtk, Gdk, GLib, Pango # type: ignore
 
 from .config import Config, GEMINI_MODELS, OPENROUTER_MODELS
+from .providers.base import BaseProvider
 from .providers import get_provider
+from .providers.gemini import THINKING_END_TOKEN, THINKING_START_TOKEN
 
 # ---------------------------------------------------------------------------
 # Percorso CSS
@@ -19,16 +21,16 @@ _CSS_PATH = Path(__file__).parent.parent / "style.css"
 
 # CSS minimale di emergenza se style.css non è trovato
 _FALLBACK_CSS = """
-window { background: transparent; }
-#root { background-color: #1e1e2e; border-radius: 12px;
-        border: 1px solid #313244; color: #cdd6f4; }
-#header { background-color: #181825; padding: 8px 12px; border-radius: 12px 12px 0 0; }
-#chat-view text { background-color: #1e1e2e; color: #cdd6f4; }
-#input-box { background-color: #181825; padding: 10px 12px; border-radius: 0 0 12px 12px; }
-#prompt-entry { background-color: #313244; color: #cdd6f4;
-                border: 1px solid #45475a; border-radius: 8px; padding: 8px 12px; }
-#send-btn { background-color: #cba6f7; color: #1e1e2e;
-            border: none; border-radius: 8px; padding: 8px 14px; }
+window#main-window { background: transparent; }
+#root { background-color: #262624; border-radius: 18px;
+        border: 1px solid rgba(255,247,235,0.07); color: #e8e2d8; }
+#header { background-color: #222220; padding: 12px 20px; border-radius: 18px 18px 0 0; }
+#chat-view text { background-color: #262624; color: #e8e2d8; }
+#input-card { background-color: #222220; padding: 16px 20px; border-radius: 0 0 18px 18px; }
+#prompt-textarea { background-color: rgba(255,247,235,0.04); color: #e8e2d8;
+                   border: 1px solid rgba(255,247,235,0.09); border-radius: 13px; }
+#run-btn { background-color: rgba(201,169,122,0.14); color: #c9a97a;
+           border: 1px solid rgba(201,169,122,0.28); border-radius: 9px; }
 """
 
 
@@ -43,13 +45,23 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         super().__init__(**kwargs)
 
         self.config = Config()
-        self.provider = None
+        self.provider: BaseProvider | None = None
         self.history: list[dict[str, str]] = []  # turni di conversazione
 
         # Stato streaming
         self._is_streaming = False
         self._scroll_pending = False
+        self._auto_scroll = True          # False se l'utente ha preso il controllo
+        self._scroll_programmatic = False # True durante uno scroll automatico
         self._ai_response_start: "Gtk.TextMark | None" = None
+        self._thinking_start_mark: "Gtk.TextMark | None" = None
+        self._thinking_end_mark: "Gtk.TextMark | None" = None
+        self._accumulated_ai_text: str = ""  # testo accumulato per markdown incrementale
+
+        # Animazione di caricamento (in attesa del primo token)
+        self._loading_timer_id: int | None = None
+        self._loading_start_mark: "Gtk.TextMark | None" = None
+        self._loading_frame: int = 0
 
         self._load_css()
         self._setup_window()
@@ -87,6 +99,7 @@ class FastGPTWindow(Gtk.ApplicationWindow):
     # ------------------------------------------------------------------
 
     def _setup_window(self) -> None:
+        self.set_name("main-window")
         self.set_title("fast-gpt")
         self.set_default_size(960, 720)
         self.set_decorated(False)       # Nessuna barra del titolo di sistema
@@ -146,6 +159,25 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         self._model_dd.connect("notify::selected", self._on_model_changed)
         header.append(self._model_dd)
 
+        # Thinking mode (solo Gemini)
+        self._thinking_sep = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+        self._thinking_sep.set_margin_start(8)
+        self._thinking_sep.set_margin_end(4)
+        header.append(self._thinking_sep)
+
+        self._thinking_lbl = Gtk.Label(label="Thinking")
+        self._thinking_lbl.set_name("selector-label")
+        header.append(self._thinking_lbl)
+
+        self._thinking_switch = Gtk.Switch()
+        self._thinking_switch.set_name("thinking-switch")
+        self._thinking_switch.set_active(False)
+        self._thinking_switch.set_valign(Gtk.Align.CENTER)
+        self._thinking_switch.connect("notify::active", self._on_thinking_toggled)
+        header.append(self._thinking_switch)
+
+        self._update_thinking_visibility()
+
         # Pulsante chiudi (nasconde)
         close_btn = Gtk.Button(label="✕")
         close_btn.set_name("close-btn")
@@ -159,6 +191,8 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         self._scroll.set_vexpand(True)
         self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         root.append(self._scroll)
+        # Rileva scroll manuale dell'utente
+        self._scroll.get_vadjustment().connect("value-changed", self._on_scroll_value_changed)
 
         self._tv = Gtk.TextView()
         self._tv.set_name("chat-view")
@@ -169,8 +203,8 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         self._tv.set_right_margin(16)
         self._tv.set_top_margin(14)
         self._tv.set_bottom_margin(14)
-        self._tv.set_pixels_above_lines(3)
-        self._tv.set_pixels_below_lines(3)
+        self._tv.set_pixels_above_lines(1)
+        self._tv.set_pixels_below_lines(1)
         self._scroll.set_child(self._tv)
 
         self._buf = self._tv.get_buffer()
@@ -193,16 +227,19 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         input_scroll = Gtk.ScrolledWindow()
         input_scroll.set_name("input-scroll")
         input_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        input_scroll.set_min_content_height(60)
         input_scroll.set_max_content_height(140)
-        input_scroll.set_propagate_natural_height(True)
+        input_scroll.set_propagate_natural_height(False)
 
         self._input_tv = Gtk.TextView()
         self._input_tv.set_name("prompt-textarea")
         self._input_tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self._input_tv.set_left_margin(18)
         self._input_tv.set_right_margin(18)
-        self._input_tv.set_top_margin(14)
-        self._input_tv.set_bottom_margin(14)
+        self._input_tv.set_top_margin(12)
+        self._input_tv.set_bottom_margin(12)
+        self._input_tv.set_pixels_above_lines(0)
+        self._input_tv.set_pixels_below_lines(0)
         input_scroll.set_child(self._input_tv)
         input_overlay.set_child(input_scroll)
 
@@ -212,8 +249,8 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         self._placeholder_lbl.set_name("prompt-placeholder")
         self._placeholder_lbl.set_xalign(0.0)
         self._placeholder_lbl.set_valign(Gtk.Align.START)
-        self._placeholder_lbl.set_margin_start(20)
-        self._placeholder_lbl.set_margin_top(15)
+        self._placeholder_lbl.set_margin_start(18)
+        self._placeholder_lbl.set_margin_top(12)
         input_overlay.add_overlay(self._placeholder_lbl)
         self._placeholder_lbl.set_can_target(False)
 
@@ -234,6 +271,12 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         clear_btn.set_tooltip_text("Cancella conversazione")
         clear_btn.connect("clicked", self._on_clear)
         toolbar.append(clear_btn)
+
+        new_chat_btn = Gtk.Button(label="＋ Nuova chat")
+        new_chat_btn.set_name("toolbar-btn")
+        new_chat_btn.set_tooltip_text("Inizia una nuova conversazione (la chat corrente viene persa)")
+        new_chat_btn.connect("clicked", self._on_new_chat)
+        toolbar.append(new_chat_btn)
 
         spacer = Gtk.Box()
         spacer.set_hexpand(True)
@@ -262,33 +305,33 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         # Label "Utente:"
         buf.create_tag(
             "user-label",
-            foreground="#89b4fa",       # Catppuccin blue
-            weight=Pango.Weight.BOLD,
+            foreground="#a09488",       # warm greige
+            weight=Pango.Weight.SEMIBOLD,
         )
         # Testo utente
-        buf.create_tag("user-text", foreground="#cdd6f4")
+        buf.create_tag("user-text", foreground="#e8e2d8")
 
         # Label "AI:"
         buf.create_tag(
             "ai-label",
-            foreground="#a6e3a1",       # Catppuccin green
-            weight=Pango.Weight.BOLD,
+            foreground="#98a888",       # muted sage
+            weight=Pango.Weight.SEMIBOLD,
         )
         # Testo AI
-        buf.create_tag("ai-text", foreground="#cdd6f4")
+        buf.create_tag("ai-text", foreground="#e8e2d8")
 
         # Errori
         buf.create_tag(
             "error-label",
-            foreground="#f38ba8",
-            weight=Pango.Weight.BOLD,
+            foreground="#c97a5a",       # terracotta
+            weight=Pango.Weight.SEMIBOLD,
         )
-        buf.create_tag("error-text", foreground="#f38ba8")
+        buf.create_tag("error-text", foreground="#c97a5a")
 
         # Testo di sistema / avviso
         buf.create_tag(
             "system-text",
-            foreground="#6c7086",
+            foreground="#6b6358",       # warm dim
             style=Pango.Style.ITALIC,
         )
 
@@ -298,44 +341,44 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         buf.create_tag(
             "md-code",
             family="monospace",
-            foreground="#fab387",           # Catppuccin peach
-            background="#181825",
+            foreground="#c9a97a",       # warm sand-gold accent
+            background="#1f1e1c",
         )
         buf.create_tag(
             "md-code-block",
             family="monospace",
-            foreground="#a6e3a1",           # Catppuccin green
-            background="#181825",
+            foreground="#c8c0b4",       # warm off-white for code
+            background="#1f1e1c",
             left_margin=28,
-            paragraph_background="#181825",
+            paragraph_background="#1f1e1c",
         )
         buf.create_tag(
             "md-h1",
             weight=Pango.Weight.BOLD,
             scale=1.35,
-            foreground="#cba6f7",           # Catppuccin mauve
+            foreground="#d4c4aa",       # warm tan
         )
         buf.create_tag(
             "md-h2",
             weight=Pango.Weight.BOLD,
             scale=1.18,
-            foreground="#cba6f7",
+            foreground="#d4c4aa",
         )
         buf.create_tag(
             "md-h3",
             weight=Pango.Weight.BOLD,
             scale=1.05,
-            foreground="#cba6f7",
+            foreground="#d4c4aa",
         )
         buf.create_tag(
             "md-list-bullet",
-            foreground="#89dceb",           # Catppuccin sky
+            foreground="#c9a97a",       # accent sand-gold
             weight=Pango.Weight.BOLD,
         )
         buf.create_tag(
             "md-code-lang",
             family="monospace",
-            foreground="#6c7086",           # Catppuccin overlay0 (grigio)
+            foreground="#6b6358",       # warm dim
             size_points=11,
         )
 
@@ -416,6 +459,7 @@ class FastGPTWindow(Gtk.ApplicationWindow):
             self.config.set_provider(name)
             self._rebuild_model_dropdown(name)
             self._refresh_provider()
+            self._update_thinking_visibility()
 
     def _on_model_changed(self, dd: Gtk.DropDown, _param) -> None:
         provider_name = self.config.provider
@@ -426,17 +470,39 @@ class FastGPTWindow(Gtk.ApplicationWindow):
             self._refresh_provider()
 
     def _refresh_provider(self) -> None:
+        thinking_was_on = self._thinking_switch.get_active() if hasattr(self, "_thinking_switch") else False
         try:
             self.provider = get_provider(self.config)
         except Exception as exc:
             print(f"[fast-gpt] Provider init error: {exc}")
             self.provider = None
+        # Ripristina lo stato del thinking switch sul nuovo provider
+        if thinking_was_on:
+            self._sync_thinking_to_provider()
+
+    def _update_thinking_visibility(self) -> None:
+        visible = self.config.provider == "gemini"
+        self._thinking_sep.set_visible(visible)
+        self._thinking_lbl.set_visible(visible)
+        self._thinking_switch.set_visible(visible)
+
+    def _on_thinking_toggled(self, _switch: "Gtk.Switch", _param) -> None:
+        self._sync_thinking_to_provider()
+
+    def _sync_thinking_to_provider(self) -> None:
+        from .providers.gemini import GeminiProvider
+        if isinstance(self.provider, GeminiProvider):
+            self.provider.thinking_enabled = self._thinking_switch.get_active()
 
     # ------------------------------------------------------------------
     # Azioni UI
     # ------------------------------------------------------------------
 
     def _on_clear(self, _btn) -> None:
+        self._buf.set_text("")
+        self.history.clear()
+
+    def _on_new_chat(self, _btn) -> None:
         self._buf.set_text("")
         self.history.clear()
 
@@ -514,6 +580,7 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         self._input_buf.set_text("")
         self._set_ui_sensitive(False)
         self._is_streaming = True
+        self._auto_scroll = True  # riprendi auto-scroll al nuovo messaggio
 
         # Mostra messaggio utente
         self._append_user_message(text)
@@ -533,11 +600,15 @@ class FastGPTWindow(Gtk.ApplicationWindow):
 
     def _stream_worker(self, text: str, history_snapshot: list) -> None:
         """Gira in un thread background. Aggiorna la UI via GLib.idle_add."""
+        provider = self.provider
+        if provider is None:
+            return
+
         collected: list[str] = []
         error: str | None = None
 
         try:
-            for token in self.provider.stream(text, history_snapshot):
+            for token in provider.stream(text, history_snapshot):
                 collected.append(token)
                 GLib.idle_add(self._on_token, token)
         except Exception as exc:
@@ -549,26 +620,88 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         GLib.idle_add(self._on_stream_done, full_response)
 
     # ------------------------------------------------------------------
+    # Animazione di caricamento
+    # ------------------------------------------------------------------
+
+    _SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+
+    def _start_loading_animation(self) -> None:
+        self._loading_frame = 0
+        end_iter = self._buf.get_end_iter()
+        start_offset = end_iter.get_offset()
+        self._buf.insert(end_iter, " " + self._SPINNER_FRAMES[0])
+        start_iter = self._buf.get_iter_at_offset(start_offset)
+        self._loading_start_mark = self._buf.create_mark(
+            "loading-start", start_iter, left_gravity=True
+        )
+        self._loading_timer_id = GLib.timeout_add(80, self._tick_loading)
+
+    def _tick_loading(self) -> bool:
+        if self._loading_start_mark is None:
+            return False
+        self._loading_frame = (self._loading_frame + 1) % len(self._SPINNER_FRAMES)
+        start = self._buf.get_iter_at_mark(self._loading_start_mark)
+        end = self._buf.get_end_iter()
+        self._buf.delete(start, end)
+        new_end = self._buf.get_end_iter()
+        self._buf.insert(new_end, " " + self._SPINNER_FRAMES[self._loading_frame])
+        return True
+
+    def _stop_loading_animation(self) -> None:
+        if self._loading_timer_id is not None:
+            GLib.source_remove(self._loading_timer_id)
+            self._loading_timer_id = None
+        if self._loading_start_mark is not None:
+            start = self._buf.get_iter_at_mark(self._loading_start_mark)
+            end = self._buf.get_end_iter()
+            self._buf.delete(start, end)
+            self._buf.delete_mark(self._loading_start_mark)
+            self._loading_start_mark = None
+
+    # ------------------------------------------------------------------
     # Callback principali (main thread, via GLib.idle_add)
     # ------------------------------------------------------------------
 
     def _on_token(self, token: str) -> bool:
         """Aggiunge un token al buffer di testo."""
-        self._insert_tagged(token, "ai-text")
+        if token == THINKING_START_TOKEN:
+            self._stop_loading_animation()
+            self._show_thinking_indicator()
+            return False
+
+        if token == THINKING_END_TOKEN:
+            self._hide_thinking_indicator()
+            return False
+
+        self._stop_loading_animation()
+        self._accumulated_ai_text += token
+
+        if "\n" in token:
+            # Linea completata: re-render markdown incrementale
+            self._apply_markdown_to_ai_response(self._accumulated_ai_text)
+        else:
+            # Testo parziale: inserisci plain in attesa della fine della riga
+            self._insert_tagged(token, "ai-text")
+
         self._schedule_scroll()
         return False  # non ripetere
 
     def _on_stream_error(self, error_msg: str) -> bool:
+        self._stop_loading_animation()
+        self._hide_thinking_indicator()
         self._insert_plain("\n")
         self._append_error(f"Errore API: {error_msg}")
         return False
 
     def _on_stream_done(self, full_response: str) -> bool:
         """Chiamato al termine dello streaming."""
+        self._stop_loading_animation()
+        self._hide_thinking_indicator()
         if full_response:
             self.history.append({"role": "assistant", "content": full_response})
-            # Sostituisce il testo plain con versione formattata markdown
+            # Re-render finale: assicura che l'ultima riga (senza \n finale) sia formattata
             self._apply_markdown_to_ai_response(full_response)
+        self._accumulated_ai_text = ""
 
         self._is_streaming = False
         self._set_ui_sensitive(True)
@@ -590,7 +723,7 @@ class FastGPTWindow(Gtk.ApplicationWindow):
     def _begin_ai_block(self) -> None:
         self._insert_plain("\n\n")
         self._insert_tagged("AI: ", "ai-label")
-        # Marca l'inizio del testo AI (per la formattazione markdown post-stream)
+        # Marca l'inizio del testo AI (per la formattazione markdown incrementale)
         end_iter = self._buf.get_end_iter()
         if self._ai_response_start is None:
             self._ai_response_start = self._buf.create_mark(
@@ -598,7 +731,35 @@ class FastGPTWindow(Gtk.ApplicationWindow):
             )
         else:
             self._buf.move_mark(self._ai_response_start, end_iter)
+        self._accumulated_ai_text = ""
+        self._start_loading_animation()
         self._schedule_scroll()
+
+    def _show_thinking_indicator(self) -> None:
+        if self._thinking_start_mark is not None:
+            return
+
+        start_iter = self._buf.get_end_iter()
+        self._thinking_start_mark = self._buf.create_mark(
+            "thinking-start", start_iter, left_gravity=True
+        )
+        self._insert_plain("\n")
+        self._insert_tagged("Gemini sta pensando…", "system-text")
+        end_iter = self._buf.get_end_iter()
+        self._thinking_end_mark = self._buf.create_mark(
+            "thinking-end", end_iter, left_gravity=False
+        )
+        self._schedule_scroll()
+
+    def _hide_thinking_indicator(self) -> None:
+        if self._thinking_start_mark is None or self._thinking_end_mark is None:
+            return
+
+        start = self._buf.get_iter_at_mark(self._thinking_start_mark)
+        end = self._buf.get_iter_at_mark(self._thinking_end_mark)
+        self._buf.delete(start, end)
+        self._thinking_start_mark = None
+        self._thinking_end_mark = None
 
     def _append_error(self, msg: str) -> None:
         if self._buf.get_char_count() > 0:
@@ -736,18 +897,36 @@ class FastGPTWindow(Gtk.ApplicationWindow):
     # Scroll automatico
     # ------------------------------------------------------------------
 
+    _SCROLL_INTERVAL_MS = 120  # max ~8 scroll/sec → movimento più fluido/lento
+
+    def _on_scroll_value_changed(self, adj) -> None:
+        """Rileva se l'utente ha preso il controllo dello scroll."""
+        if self._scroll_programmatic:
+            return
+        at_bottom = adj.get_value() >= adj.get_upper() - adj.get_page_size() - 20
+        self._auto_scroll = at_bottom
+
     def _schedule_scroll(self) -> None:
-        """Schedula un singolo scroll verso il basso (deduplica)."""
-        if not self._scroll_pending:
-            self._scroll_pending = True
-            GLib.idle_add(self._do_scroll)
+        """Schedula un singolo scroll verso il basso (deduplica, rate-limited)."""
+        if not self._auto_scroll or self._scroll_pending:
+            return
+        self._scroll_pending = True
+        GLib.timeout_add(self._SCROLL_INTERVAL_MS, self._do_scroll)
 
     def _do_scroll(self) -> bool:
         self._scroll_pending = False
-        # Sposta la marca di fine al cursore attuale
+        if not self._auto_scroll:
+            return False
+        self._scroll_programmatic = True
         end = self._buf.get_end_iter()
         self._buf.move_mark(self._end_mark, end)
         self._tv.scroll_to_mark(self._end_mark, 0.0, True, 0.0, 1.0)
+        # Resetta il flag dopo che GTK ha processato lo scroll
+        GLib.idle_add(self._reset_scroll_programmatic)
+        return False
+
+    def _reset_scroll_programmatic(self) -> bool:
+        self._scroll_programmatic = False
         return False
 
     # ------------------------------------------------------------------
@@ -759,3 +938,4 @@ class FastGPTWindow(Gtk.ApplicationWindow):
         self._send_btn.set_sensitive(sensitive)
         self._provider_dd.set_sensitive(sensitive)
         self._model_dd.set_sensitive(sensitive)
+        self._thinking_switch.set_sensitive(sensitive)

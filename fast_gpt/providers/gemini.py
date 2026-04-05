@@ -1,7 +1,13 @@
 """Provider Google Gemini (SDK ufficiale google-genai)."""
 
-from typing import Generator
+from typing import Generator, cast
+
+from google.genai import types
+
 from .base import BaseProvider
+
+THINKING_START_TOKEN = "__FASTGPT_THINKING_START__"
+THINKING_END_TOKEN = "__FASTGPT_THINKING_END__"
 
 
 class GeminiProvider(BaseProvider):
@@ -11,6 +17,7 @@ class GeminiProvider(BaseProvider):
         super().__init__(config)
         self._client = None   # lazy init
         self._model_name = None
+        self.thinking_enabled: bool = False
 
     # ------------------------------------------------------------------
     # Lazy initialization
@@ -54,7 +61,7 @@ class GeminiProvider(BaseProvider):
         client = self._get_client()
 
         # Converti history nel formato Gemini: {"role": "user"|"model", "parts": [{"text": ...}]}
-        gemini_history = [
+        gemini_history: list[types.ContentDict] = [
             {
                 "role": "user" if msg["role"] == "user" else "model",
                 "parts": [{"text": msg["content"]}],
@@ -62,16 +69,51 @@ class GeminiProvider(BaseProvider):
             for msg in history
         ]
 
-        chat = client.chats.create(model=self._model_name, history=gemini_history) # type: ignore
+        assert self._model_name is not None
+
+        chat_config = None
+        if self.thinking_enabled:
+            chat_config = types.GenerateContentConfig(
+                thinking_config=types.ThinkingConfig(
+                    include_thoughts=True,
+                    thinking_budget=2048,
+                )
+            )
+
+        chat = client.chats.create(  # type: ignore
+            model=self._model_name,
+            history=cast(list[types.ContentOrDict], gemini_history),
+            config=chat_config,
+        )
         response = chat.send_message_stream(message)
+
+        thinking_started = False
+        answer_started = False
 
         for chunk in response:
             try:
-                text = chunk.text
-                if text:
-                    yield text
+                candidates = getattr(chunk, "candidates", None) or []
+                for candidate in candidates:
+                    content = getattr(candidate, "content", None)
+                    if content is None:
+                        continue
+
+                    parts = getattr(content, "parts", None) or []
+                    for part in parts:
+                        if getattr(part, "thought", False):
+                            if not thinking_started and not answer_started:
+                                thinking_started = True
+                                yield THINKING_START_TOKEN
+                            continue
+
+                        text = getattr(part, "text", None)
+                        if text:
+                            if thinking_started and not answer_started:
+                                answer_started = True
+                                yield THINKING_END_TOKEN
+                            yield text
             except (ValueError, AttributeError):
-                # Alcuni chunk non contengono testo (safety ratings, ecc.)
+                # Alcuni chunk non contengono testo o hanno una forma diversa.
                 pass
 
     @property

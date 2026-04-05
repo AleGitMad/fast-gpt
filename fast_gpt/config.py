@@ -20,11 +20,13 @@ _PROJECT_ROOT = Path(__file__).parent.parent
 # ---------------------------------------------------------------------------
 
 GEMINI_MODELS: list[str] = [
+    "gemini-flash-latest",
     "gemini-2.0-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
     "gemini-2.5-pro-exp-03-25",
     "gemini-1.5-pro",
-    "gemini-1.5-flash",
-    "gemini-flash-latest"
+    "gemini-1.5-flash"
 ]
 
 OPENROUTER_MODELS: list[str] = [
@@ -45,7 +47,7 @@ _DEFAULTS: dict[str, Any] = {
     "provider": "gemini",
     "gemini": {
         "api_key": "",
-        "model": "gemini-flash-latest",
+        "model": "gemini-2.5-flash",
     },
     "openrouter": {
         "api_key": "",

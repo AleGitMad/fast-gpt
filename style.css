@@ -1,68 +1,78 @@
 /* =========================================================
-   fast-gpt — GTK 4 dark theme (Catppuccin Mocha palette)
+   fast-gpt — GTK 4 dark theme (Warm Earth / Sand palette)
+
+   Palette:
+     --bg         #262624   main background
+     --surface    #2d2c29   elevated surface (header, input card)
+     --border     rgba(255,247,235,0.07)  hairline warm border
+     --text        #e8e2d8   primary text (warm off-white)
+     --text-muted  #a09488   secondary text
+     --text-dim    #6b6358   placeholder / disabled
+     --accent      #c9a97a   warm sand-gold (single accent)
+     --error       #c97a5a   terracotta
+     --code-bg     #1f1e1c   inline code / block bg
    ========================================================= */
 
 /* --- Font globale ---------------------------------------- */
 * {
-    font-family: "Inter", "SF Pro Text", "Segoe UI", "Ubuntu", sans-serif;
-    font-size: 15px;
+    font-family: "Inter", system-ui, "SF Pro Text", "Segoe UI", "Ubuntu", sans-serif;
+    font-size: 14px;
     -gtk-icon-size: 16px;
 }
 
-/* --- Finestra: sfondo trasparente per lasciar emergere
-       il border-radius del #root sul compositor ----------- */
-window {
+/* --- Finestra principale: sfondo trasparente per border-radius sul compositor */
+window#main-window {
     background: transparent;
 }
 
 /* --- Contenitore radice ---------------------------------- */
 #root {
-    background-color: #1e1e2e;
-    border-radius: 16px;
-    border: 1px solid rgba(49, 50, 68, 0.9);
+    background-color: #262624;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 247, 235, 0.07);
 
     box-shadow:
-        0 12px 40px  rgba(0, 0, 0, 0.65),
-        0  3px 10px  rgba(0, 0, 0, 0.40);
+        0 20px 60px  rgba(0, 0, 0, 0.70),
+        0  4px 16px  rgba(0, 0, 0, 0.45);
 }
 
 /* =========================================================
-   HEADER (drag-handle + controlli)
+   HEADER
    ========================================================= */
 
 #header-handle {
-    border-radius: 16px 16px 0 0;
+    border-radius: 18px 18px 0 0;
 }
 
 #header {
-    background-color: #181825;
-    padding: 10px 16px;
-    border-radius: 16px 16px 0 0;
-    border-bottom: 1px solid #313244;
-    min-height: 46px;
+    background-color: #222220;
+    padding: 12px 20px;
+    border-radius: 18px 18px 0 0;
+    border-bottom: 1px solid rgba(255, 247, 235, 0.06);
+    min-height: 48px;
 }
 
 #app-title {
-    font-weight: 700;
-    font-size: 14px;
-    color: #cdd6f4;
-    letter-spacing: 0.3px;
-    margin-right: 10px;
+    font-weight: 600;
+    font-size: 20px;
+    color: #a09488;
+    letter-spacing: 0.4px;
+    margin-right: 12px;
 }
 
 #selector-label {
-    color: #585b70;
-    font-size: 12px;
-    margin-right: 3px;
+    color: #6b6358;
+    font-size: 11px;
+    margin-right: 4px;
 }
 
 /* DropDown */
 #provider-dropdown > button,
 #model-dropdown > button {
-    background-color: #313244;
-    color: #cdd6f4;
-    border: 1px solid #45475a;
-    border-radius: 7px;
+    background-color: rgba(255, 247, 235, 0.05);
+    color: #a09488;
+    border: 1px solid rgba(255, 247, 235, 0.08);
+    border-radius: 8px;
     padding: 3px 10px 3px 12px;
     font-size: 12px;
     min-height: 26px;
@@ -70,31 +80,42 @@ window {
 
 #provider-dropdown > button:hover,
 #model-dropdown > button:hover {
-    background-color: #3d3f52;
-    border-color: #6c7086;
+    background-color: rgba(255, 247, 235, 0.08);
+    border-color: rgba(255, 247, 235, 0.14);
+    color: #c8c0b4;
 }
 
 #provider-dropdown > button > box > image,
 #model-dropdown  > button > box > image {
-    color: #6c7086;
-    -gtk-icon-size: 12px;
+    color: #6b6358;
+    -gtk-icon-size: 11px;
 }
 
 /* Pulsante chiudi */
 #close-btn {
     background: transparent;
     border: none;
-    color: #6c7086;
+    color: #6b6358;
     padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 14px;
+    border-radius: 7px;
+    font-size: 13px;
     min-height: 0;
     min-width: 0;
 }
 
 #close-btn:hover {
-    background-color: #f38ba8;
-    color: #1e1e2e;
+    background-color: rgba(201, 122, 90, 0.18);
+    color: #c97a5a;
+}
+
+/* Thinking switch */
+#thinking-switch {
+    margin-left: 2px;
+}
+
+#thinking-switch slider {
+    min-width: 16px;
+    min-height: 16px;
 }
 
 /* =========================================================
@@ -102,16 +123,17 @@ window {
    ========================================================= */
 
 #chat-scroll {
-    background-color: #1e1e2e;
+    background-color: #262624;
 }
 
 #chat-view,
 #chat-view > text {
-    background-color: #1e1e2e;
-    color: #cdd6f4;
+    background-color: #262624;
+    color: #e8e2d8;
     font-size: 15px;
-    line-height: 1.6;
-    caret-color: #cba6f7;
+    line-height: 1.15;
+    caret-color: #c9a97a;
+    padding: 4px 8px;
 }
 
 /* =========================================================
@@ -124,23 +146,23 @@ scrollbar {
 }
 
 scrollbar.vertical {
-    min-width: 7px;
+    min-width: 6px;
 }
 
 scrollbar.vertical slider {
-    background-color: #45475a;
-    border-radius: 4px;
-    min-width: 5px;
+    background-color: rgba(255, 247, 235, 0.10);
+    border-radius: 3px;
+    min-width: 4px;
     min-height: 24px;
     margin: 2px;
 }
 
 scrollbar.vertical slider:hover {
-    background-color: #585b70;
+    background-color: rgba(255, 247, 235, 0.18);
 }
 
 scrollbar.vertical slider:active {
-    background-color: #7f849c;
+    background-color: rgba(255, 247, 235, 0.28);
 }
 
 /* =========================================================
@@ -148,21 +170,22 @@ scrollbar.vertical slider:active {
    ========================================================= */
 
 #input-card {
-    background-color: #181825;
-    border-top: 1px solid #313244;
-    border-radius: 0 0 16px 16px;
-    padding: 14px 16px 12px 16px;
+    background-color: #222220;
+    border-top: 1px solid rgba(255, 247, 235, 0.06);
+    border-radius: 0 0 18px 18px;
+    padding: 16px 20px 16px 20px;
 }
 
 #input-overlay {
-    background-color: #252535;
-    border: 1px solid #45475a;
-    border-radius: 12px;
+    background-color: rgba(255, 247, 235, 0.04);
+    border: 1px solid rgba(255, 247, 235, 0.09);
+    border-radius: 13px;
+    overflow: hidden;
 }
 
 #input-overlay:focus-within {
-    border-color: #cba6f7;
-    box-shadow: 0 0 0 2px rgba(203, 166, 247, 0.16);
+    border-color: rgba(201, 169, 122, 0.45);
+    box-shadow: 0 0 0 3px rgba(201, 169, 122, 0.08);
 }
 
 #input-scroll {
@@ -172,13 +195,15 @@ scrollbar.vertical slider:active {
 #prompt-textarea,
 #prompt-textarea > text {
     background-color: transparent;
-    color: #cdd6f4;
-    font-size: 15px;
-    caret-color: #cba6f7;
+    color: #e8e2d8;
+    font-size: 16px;
+    line-height: 1;
+    caret-color: #c9a97a;
+    padding: 0;
 }
 
 #prompt-placeholder {
-    color: #585b70;
+    color: #6b6358;
     font-size: 14px;
     pointer-events: none;
 }
@@ -188,79 +213,81 @@ scrollbar.vertical slider:active {
    ========================================================= */
 
 #input-toolbar {
-    padding: 8px 2px 2px 2px;
+    padding: 8px 4px 4px 4px;
 }
 
 #toolbar-btn {
     background: transparent;
     border: none;
-    color: #585b70;
+    color: #6b6358;
     padding: 5px 9px;
     border-radius: 7px;
-    font-size: 15px;
+    font-size: 14px;
     min-height: 0;
     min-width: 0;
 }
 
 #toolbar-btn:hover {
-    background-color: #313244;
-    color: #cdd6f4;
+    background-color: rgba(255, 247, 235, 0.06);
+    color: #a09488;
 }
 
 #run-btn {
-    background-color: #313244;
-    color: #cdd6f4;
-    border: 1px solid #45475a;
-    border-radius: 8px;
-    padding: 6px 16px;
-    font-size: 14px;
+    background-color: rgba(201, 169, 122, 0.14);
+    color: #c9a97a;
+    border: 1px solid rgba(201, 169, 122, 0.28);
+    border-radius: 9px;
+    padding: 6px 18px;
+    font-size: 13px;
     font-weight: 600;
+    letter-spacing: 0.2px;
     min-height: 0;
     min-width: 72px;
     transition: background-color 120ms ease;
 }
 
 #run-btn:hover {
-    background-color: #3d3f52;
-    border-color: #cba6f7;
-    color: #cba6f7;
+    background-color: rgba(201, 169, 122, 0.22);
+    border-color: rgba(201, 169, 122, 0.50);
+    color: #d9b98a;
 }
 
 #run-btn:active {
-    background-color: #cba6f7;
-    color: #1e1e2e;
-    border-color: #cba6f7;
+    background-color: #c9a97a;
+    color: #1e1d1a;
+    border-color: #c9a97a;
 }
 
 #run-btn:disabled {
-    background-color: #252535;
-    color: #45475a;
-    border-color: #313244;
+    background-color: transparent;
+    color: #4a453e;
+    border-color: rgba(255, 247, 235, 0.05);
 }
 
 /* =========================================================
-   POPOVER DEI DROPDOWN (lista opzioni)
+   POPOVER DEI DROPDOWN
    ========================================================= */
 
 popover > contents {
-    background-color: #24273a;
-    border: 1px solid #45475a;
-    border-radius: 9px;
+    background-color: #2a2926;
+    border: 1px solid rgba(255, 247, 235, 0.09);
+    border-radius: 10px;
     padding: 4px;
 }
 
 popover listview row {
-    border-radius: 6px;
-    padding: 6px 12px;
-    color: #cdd6f4;
-    font-size: 14px;
+    border-radius: 7px;
+    padding: 6px 14px;
+    color: #a09488;
+    font-size: 13px;
 }
 
 popover listview row:hover {
-    background-color: #363a4f;
+    background-color: rgba(255, 247, 235, 0.06);
+    color: #e8e2d8;
 }
 
 popover listview row:selected {
-    background-color: #cba6f7;
-    color: #1e1e2e;
+    background-color: rgba(201, 169, 122, 0.18);
+    color: #c9a97a;
 }
