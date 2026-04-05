@@ -1,0 +1,7 @@
+{
+  "typeCheckingMode": "basic",
+  "extraPaths": [
+    "/usr/lib/python3/dist-packages"
+  ],
+  "reportMissingImports": "warning"
+}

@@ -1,0 +1,266 @@
+/* =========================================================
+   fast-gpt — GTK 4 dark theme (Catppuccin Mocha palette)
+   ========================================================= */
+
+/* --- Font globale ---------------------------------------- */
+* {
+    font-family: "Inter", "SF Pro Text", "Segoe UI", "Ubuntu", sans-serif;
+    font-size: 15px;
+    -gtk-icon-size: 16px;
+}
+
+/* --- Finestra: sfondo trasparente per lasciar emergere
+       il border-radius del #root sul compositor ----------- */
+window {
+    background: transparent;
+}
+
+/* --- Contenitore radice ---------------------------------- */
+#root {
+    background-color: #1e1e2e;
+    border-radius: 16px;
+    border: 1px solid rgba(49, 50, 68, 0.9);
+
+    box-shadow:
+        0 12px 40px  rgba(0, 0, 0, 0.65),
+        0  3px 10px  rgba(0, 0, 0, 0.40);
+}
+
+/* =========================================================
+   HEADER (drag-handle + controlli)
+   ========================================================= */
+
+#header-handle {
+    border-radius: 16px 16px 0 0;
+}
+
+#header {
+    background-color: #181825;
+    padding: 10px 16px;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 1px solid #313244;
+    min-height: 46px;
+}
+
+#app-title {
+    font-weight: 700;
+    font-size: 14px;
+    color: #cdd6f4;
+    letter-spacing: 0.3px;
+    margin-right: 10px;
+}
+
+#selector-label {
+    color: #585b70;
+    font-size: 12px;
+    margin-right: 3px;
+}
+
+/* DropDown */
+#provider-dropdown > button,
+#model-dropdown > button {
+    background-color: #313244;
+    color: #cdd6f4;
+    border: 1px solid #45475a;
+    border-radius: 7px;
+    padding: 3px 10px 3px 12px;
+    font-size: 12px;
+    min-height: 26px;
+}
+
+#provider-dropdown > button:hover,
+#model-dropdown > button:hover {
+    background-color: #3d3f52;
+    border-color: #6c7086;
+}
+
+#provider-dropdown > button > box > image,
+#model-dropdown  > button > box > image {
+    color: #6c7086;
+    -gtk-icon-size: 12px;
+}
+
+/* Pulsante chiudi */
+#close-btn {
+    background: transparent;
+    border: none;
+    color: #6c7086;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 14px;
+    min-height: 0;
+    min-width: 0;
+}
+
+#close-btn:hover {
+    background-color: #f38ba8;
+    color: #1e1e2e;
+}
+
+/* =========================================================
+   AREA CHAT
+   ========================================================= */
+
+#chat-scroll {
+    background-color: #1e1e2e;
+}
+
+#chat-view,
+#chat-view > text {
+    background-color: #1e1e2e;
+    color: #cdd6f4;
+    font-size: 15px;
+    line-height: 1.6;
+    caret-color: #cba6f7;
+}
+
+/* =========================================================
+   SCROLLBAR
+   ========================================================= */
+
+scrollbar {
+    background-color: transparent;
+    border: none;
+}
+
+scrollbar.vertical {
+    min-width: 7px;
+}
+
+scrollbar.vertical slider {
+    background-color: #45475a;
+    border-radius: 4px;
+    min-width: 5px;
+    min-height: 24px;
+    margin: 2px;
+}
+
+scrollbar.vertical slider:hover {
+    background-color: #585b70;
+}
+
+scrollbar.vertical slider:active {
+    background-color: #7f849c;
+}
+
+/* =========================================================
+   INPUT CARD
+   ========================================================= */
+
+#input-card {
+    background-color: #181825;
+    border-top: 1px solid #313244;
+    border-radius: 0 0 16px 16px;
+    padding: 14px 16px 12px 16px;
+}
+
+#input-overlay {
+    background-color: #252535;
+    border: 1px solid #45475a;
+    border-radius: 12px;
+}
+
+#input-overlay:focus-within {
+    border-color: #cba6f7;
+    box-shadow: 0 0 0 2px rgba(203, 166, 247, 0.16);
+}
+
+#input-scroll {
+    background: transparent;
+}
+
+#prompt-textarea,
+#prompt-textarea > text {
+    background-color: transparent;
+    color: #cdd6f4;
+    font-size: 15px;
+    caret-color: #cba6f7;
+}
+
+#prompt-placeholder {
+    color: #585b70;
+    font-size: 14px;
+    pointer-events: none;
+}
+
+/* =========================================================
+   INPUT TOOLBAR
+   ========================================================= */
+
+#input-toolbar {
+    padding: 8px 2px 2px 2px;
+}
+
+#toolbar-btn {
+    background: transparent;
+    border: none;
+    color: #585b70;
+    padding: 5px 9px;
+    border-radius: 7px;
+    font-size: 15px;
+    min-height: 0;
+    min-width: 0;
+}
+
+#toolbar-btn:hover {
+    background-color: #313244;
+    color: #cdd6f4;
+}
+
+#run-btn {
+    background-color: #313244;
+    color: #cdd6f4;
+    border: 1px solid #45475a;
+    border-radius: 8px;
+    padding: 6px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    min-height: 0;
+    min-width: 72px;
+    transition: background-color 120ms ease;
+}
+
+#run-btn:hover {
+    background-color: #3d3f52;
+    border-color: #cba6f7;
+    color: #cba6f7;
+}
+
+#run-btn:active {
+    background-color: #cba6f7;
+    color: #1e1e2e;
+    border-color: #cba6f7;
+}
+
+#run-btn:disabled {
+    background-color: #252535;
+    color: #45475a;
+    border-color: #313244;
+}
+
+/* =========================================================
+   POPOVER DEI DROPDOWN (lista opzioni)
+   ========================================================= */
+
+popover > contents {
+    background-color: #24273a;
+    border: 1px solid #45475a;
+    border-radius: 9px;
+    padding: 4px;
+}
+
+popover listview row {
+    border-radius: 6px;
+    padding: 6px 12px;
+    color: #cdd6f4;
+    font-size: 14px;
+}
+
+popover listview row:hover {
+    background-color: #363a4f;
+}
+
+popover listview row:selected {
+    background-color: #cba6f7;
+    color: #1e1e2e;
+}

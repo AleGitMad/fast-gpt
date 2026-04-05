@@ -1,0 +1,14 @@
+{
+  "_comment": "Copia in ~/.config/fast-gpt/config.json oppure usa il file .env",
+  "provider": "gemini",
+  "gemini": {
+    "api_key": "YOUR_GEMINI_API_KEY",
+    "model": "gemini-2.0-flash"
+  },
+  "openrouter": {
+    "api_key": "YOUR_OPENROUTER_API_KEY",
+    "model": "openai/gpt-4o-mini",
+    "site_url": "https://github.com/fast-gpt",
+    "site_name": "fast-gpt"
+  }
+}
